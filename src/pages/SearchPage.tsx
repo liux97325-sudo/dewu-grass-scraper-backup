@@ -1,9 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import { Search, Image, Upload, Settings, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Search, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { useAppStore } from '../store';
-import { createSearchTask, fetchTaskStatus, fetchTaskResults } from '../services/api';
+import {
+  createSearchTask,
+  fetchTaskStatus,
+  fetchTaskResults,
+  fetchXiaohongshuSession,
+} from '../services/api';
 import ProductCard from '../components/ProductCard';
 import ProductModal from '../components/ProductModal';
+import type { XiaohongshuSessionStatus } from '../../shared/types';
 
 export default function SearchPage() {
   const { 
@@ -20,11 +26,35 @@ export default function SearchPage() {
   } = useAppStore();
   
   const [keyword, setKeyword] = useState('');
-  const [platforms, setPlatforms] = useState<string[]>(['xiaohongshu', 'dewu']);
+  const [platforms, setPlatforms] = useState<string[]>(['xiaohongshu']);
   const [isSearching, setIsSearching] = useState(false);
   const [searchComplete, setSearchComplete] = useState(false);
+  const [searchError, setSearchError] = useState('');
+  const [xiaohongshuSession, setXiaohongshuSession] = useState<XiaohongshuSessionStatus | null>(null);
+
+  useEffect(() => {
+    if (!xiaohongshuSession?.loginRequired) return;
+    const interval = window.setInterval(() => {
+      fetchXiaohongshuSession(true)
+        .then(status => {
+          setXiaohongshuSession(status);
+          if (!status.loginRequired) setSearchError('');
+        })
+        .catch(error => console.error('刷新小红书登录状态失败:', error));
+    }, 3000);
+    return () => window.clearInterval(interval);
+  }, [xiaohongshuSession?.loginRequired]);
+
+  const loadXiaohongshuSession = async () => {
+    try {
+      setXiaohongshuSession(await fetchXiaohongshuSession());
+    } catch (error) {
+      console.error('获取小红书登录状态失败:', error);
+    }
+  };
 
   const togglePlatform = (platform: string) => {
+    if (platform === 'dewu') return;
     setPlatforms(prev => 
       prev.includes(platform) 
         ? prev.filter(p => p !== platform)
@@ -37,11 +67,12 @@ export default function SearchPage() {
     
     setIsSearching(true);
     setSearchComplete(false);
+    setSearchError('');
     
     try {
       const response = await createSearchTask({
         keyword: keyword.trim(),
-        platforms: platforms as any,
+        platforms: platforms as Array<'xiaohongshu' | 'dewu'>,
       });
       
       setTaskId(response.taskId);
@@ -54,9 +85,12 @@ export default function SearchPage() {
           const results = await fetchTaskResults(response.taskId, sortBy);
           setSearchResults(results);
           setSearchComplete(true);
+          setKeyword('');
           setIsSearching(false);
         } else if (task.status === 'error') {
+          setSearchError(task.error || '采集失败，请检查平台配置后重试');
           setIsSearching(false);
+          await loadXiaohongshuSession();
         } else {
           if (task.results && task.results.length > 0) {
             setSearchResults(task.results);
@@ -68,7 +102,9 @@ export default function SearchPage() {
       pollTask();
     } catch (error) {
       console.error('搜索失败:', error);
+      setSearchError(error instanceof Error ? error.message : '搜索失败，请稍后重试');
       setIsSearching(false);
+      await loadXiaohongshuSession();
     }
   };
 
@@ -87,6 +123,7 @@ export default function SearchPage() {
     setCurrentTask(null);
     setTaskId(null);
     setSearchComplete(false);
+    setSearchError('');
   };
 
   const getPlatformLabel = (platform: string) => {
@@ -109,8 +146,7 @@ export default function SearchPage() {
           <p className="text-gray-600">输入关键词，从多个平台批量采集种草内容</p>
         </div>
 
-        {!searchComplete && (
-          <div className="bg-white rounded-2xl shadow-lg border border-gray-100 p-8 mb-8">
+        <div className="bg-white rounded-2xl shadow-lg border border-gray-100 p-8 mb-8">
             <div className="mb-6">
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 搜索关键词
@@ -137,10 +173,13 @@ export default function SearchPage() {
                   <button
                     key={platform}
                     onClick={() => togglePlatform(platform)}
+                    disabled={platform === 'dewu'}
                     className={`flex items-center gap-2 px-6 py-3 rounded-xl border-2 transition-all ${
                       platforms.includes(platform)
                         ? 'border-[#165DFF] bg-[#165DFF]/10 text-[#165DFF]'
-                        : 'border-gray-200 text-gray-600 hover:border-gray-300'
+                        : platform === 'dewu'
+                          ? 'border-gray-200 text-gray-400 cursor-not-allowed'
+                          : 'border-gray-200 text-gray-600 hover:border-gray-300'
                     }`}
                   >
                     <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
@@ -149,6 +188,7 @@ export default function SearchPage() {
                       {platforms.includes(platform) && <CheckCircle2 className="w-3 h-3 text-white" />}
                     </div>
                     {getPlatformLabel(platform)}
+                    {platform === 'dewu' && <span className="text-xs">待手机配置</span>}
                   </button>
                 ))}
               </div>
@@ -161,6 +201,23 @@ export default function SearchPage() {
             >
               {isSearching ? '采集中...' : '开始采集'}
             </button>
+        </div>
+
+        {searchError && (
+          <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl px-5 py-4 mb-8">
+            {searchError}
+          </div>
+        )}
+
+        {xiaohongshuSession?.loginRequired && xiaohongshuSession.qrCodeUrl && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl px-5 py-5 mb-8">
+            <h3 className="font-bold text-amber-900 mb-2">小红书登录已失效</h3>
+            <p className="text-amber-800 mb-4">请使用小红书 App 扫码登录。扫码成功后页面会自动恢复，登录状态会保存到服务器。</p>
+            <img
+              src={xiaohongshuSession.qrCodeUrl}
+              alt="小红书登录二维码"
+              className="max-w-sm w-full rounded-lg border border-amber-200 bg-white"
+            />
           </div>
         )}
 
@@ -189,12 +246,12 @@ export default function SearchPage() {
             <div className="flex items-center justify-between mb-6">
               <div>
                 <h2 className="text-2xl font-bold text-gray-800">采集结果</h2>
-                <p className="text-gray-600">共找到 {searchResults.length} 条内容（按综合评分从低到高）</p>
+                <p className="text-gray-600">共找到 {searchResults.length} 条内容（按综合评分从高到低）</p>
               </div>
               <div className="flex items-center gap-4">
                 <select
                   value={sortBy}
-                  onChange={(e) => handleSortChange(e.target.value as any)}
+                  onChange={(e) => handleSortChange(e.target.value as typeof sortBy)}
                   className="px-4 py-2 border border-gray-200 rounded-lg focus:outline-none focus:border-[#165DFF]"
                 >
                   <option value="compositeScore">综合评分</option>

@@ -25,7 +25,6 @@ program
     console.log(`平台: ${options.platforms}`);
     console.log(`数量限制: ${options.limit}`);
 
-    const platforms = options.platforms.split(',');
     const limit = parseInt(options.limit);
 
     const data = generateDemoData(options.keyword, limit);

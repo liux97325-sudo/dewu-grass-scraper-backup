@@ -1,0 +1,15 @@
+[Unit]
+Description=Grass scraper API service
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/grass-scraper
+EnvironmentFile=-/opt/grass-scraper/.env
+ExecStart=/usr/bin/npm run server:start
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

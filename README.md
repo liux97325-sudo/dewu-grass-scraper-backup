@@ -142,10 +142,39 @@ npm run cli -- search [options]
 - `ProductCard.tsx`: 数据卡片组件
 - `ProductModal.tsx`: 详情弹窗组件
 
+## 真实采集配置
+
+复制 `.env.example` 为 `.env` 后按需调整配置：
+
+```bash
+cp .env.example .env
+```
+
+- 小红书默认启用，使用 Puppeteer 采集公开搜索结果。
+- 搜索结果会进入笔记详情，保存完整正文和全部轮播图片。
+- 图片优先下载到 `data/scraped-assets`；下载失败时使用浏览器截图兜底。
+- 保存后的图片通过 `/scraped-assets` 提供访问，不依赖小红书 CDN 链接长期有效。
+- 站点入口需要账号登录。运行 `npm run site-users:create` 前设置 `SITE_ADMIN_PASSWORD` 和 `SITE_USER_PASSWORD`，账号哈希写入 `SITE_USERS_PATH`。
+- 小红书浏览器使用持久化用户目录 `XHS_USER_DATA_DIR`，默认保持运行 6 天后重置。
+- 如果小红书登录失效，下一次搜索会在前端展示二维码；扫码成功后 cookie 自动写入 `XHS_COOKIES_PATH`。
+- 如果小红书返回 `300012` 网络出口风险，可设置静态代理 `XHS_PROXY_SERVER`。
+- 短时代理服务使用 `XHS_PROXY_PROVIDER_URL`。小红书浏览器和图片下载统一经过本机转发层，按 `XHS_PROXY_TTL_SECONDS` 自动刷新上游 IP。
+- 小红书采集默认启用低频保护：限制单任务结果数、任务启动冷却、滚动间隔、详情间隔和图片保存间隔。不要将其用于高频批量任务。
+- 得物已预留 Appium/ADB 配置，手机连接完成前保持 `DEWU_ENABLED=false`。
+
+本地导出小红书 cookie：
+
+```bash
+npm run xhs:login
+```
+
+命令会打开独立浏览器窗口。完成扫码登录后回到终端按回车，cookie 会写入
+`secrets/xiaohongshu-cookies.json`。该目录已加入 `.gitignore`，不要提交或公开发送文件内容。
+
 ## 注意事项
 
-- 当前版本使用模拟数据演示功能
-- 实际平台采集需要实现对应的爬虫模块(小红书用 Puppeteer，得物用 Appium/ADB)
+- 演示页仍使用模拟数据，搜索页的小红书关键词搜索使用真实公开网页数据
+- 得物 Appium/ADB 采集器等待手机完成配置后接入
 - 需要遵守各平台的 robots.txt 和使用条款
 - 建议在生产环境添加速率限制和错误重试机制
 

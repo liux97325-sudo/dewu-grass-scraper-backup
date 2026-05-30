@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { TaskStatus, ScrapingTask, ProductItem } from '../../shared/types.js';
-import { generateDemoData } from './demoData.js';
+import type { PlatformName } from '../config/platforms.js';
+import { createScraper } from './scrapers/index.js';
 
 interface Task {
   info: ScrapingTask;
@@ -10,7 +11,11 @@ interface Task {
 
 const tasks = new Map<string, Task>();
 
-export function createTask(keyword?: string, platforms: string[] = ['xiaohongshu', 'dewu']): TaskStatus {
+export function createTask(
+  keyword: string,
+  platforms: PlatformName[] = ['xiaohongshu'],
+  limit: number = 20,
+): TaskStatus {
   const taskId = uuidv4();
   
   const task: Task = {
@@ -27,8 +32,7 @@ export function createTask(keyword?: string, platforms: string[] = ['xiaohongshu
   
   tasks.set(taskId, task);
   
-  // 模拟异步采集
-  simulateScraping(taskId, keyword);
+  runScraping(taskId, keyword, platforms, limit);
   
   return {
     taskId,
@@ -38,33 +42,51 @@ export function createTask(keyword?: string, platforms: string[] = ['xiaohongshu
   };
 }
 
-function simulateScraping(taskId: string, keyword?: string) {
+async function runScraping(
+  taskId: string,
+  keyword: string,
+  platforms: PlatformName[],
+  limit: number,
+) {
   const task = tasks.get(taskId);
   if (!task) return;
-  
+
   task.info.status = 'running';
-  
-  let progress = 0;
-  const interval = setInterval(() => {
-    progress += Math.random() * 15;
-    if (progress >= 100) {
-      progress = 100;
-      clearInterval(interval);
-      
-      // 生成结果
-      task.results = generateDemoData(keyword, 20);
-      task.info.status = 'completed';
-      task.info.progress = 100;
-      task.info.completedAt = new Date();
-    } else {
-      task.info.progress = progress;
-      // 随机添加一些数据
-      if (Math.random() > 0.5 && task.results.length < 15) {
-        const newItems = generateDemoData(keyword, 2);
-        task.results.push(...newItems);
-      }
+
+  try {
+    const results = await Promise.allSettled(
+      platforms.map(platform =>
+        createScraper(platform).scrape({
+          keyword,
+          limit,
+          onProgress: collected => {
+            const platformProgress = Math.min(collected / limit, 0.95);
+            task.info.progress = Math.max(
+              task.info.progress,
+              Math.round((platformProgress / platforms.length) * 100),
+            );
+          },
+        }),
+      ),
+    );
+
+    const collected = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+    const errors = results.flatMap(result =>
+      result.status === 'rejected' ? [String(result.reason?.message || result.reason)] : [],
+    );
+
+    task.results = cleanAndDeduplicate(collected);
+    if (task.results.length === 0 && errors.length > 0) {
+      throw new Error(errors.join('；'));
     }
-  }, 300);
+
+    task.info.status = 'completed';
+    task.info.progress = 100;
+    task.info.completedAt = new Date();
+  } catch (error) {
+    task.info.status = 'error';
+    task.error = error instanceof Error ? error.message : '采集失败';
+  }
 }
 
 export function getTaskStatus(taskId: string): TaskStatus | null {
@@ -73,7 +95,7 @@ export function getTaskStatus(taskId: string): TaskStatus | null {
   
   return {
     taskId,
-    status: task.info.status as any,
+    status: task.info.status as TaskStatus['status'],
     progress: task.info.progress,
     collected: task.results.length,
     results: task.results,
@@ -89,21 +111,21 @@ export function getTaskResults(taskId: string, sortBy: string = 'compositeScore'
   const task = tasks.get(taskId);
   if (!task) return [];
   
-  let results = [...task.results];
+  const results = [...task.results];
   
   switch (sortBy) {
     case 'likes':
-      results.sort((a, b) => a.likes - b.likes);
+      results.sort((a, b) => b.likes - a.likes);
       break;
     case 'comments':
-      results.sort((a, b) => a.comments - b.comments);
+      results.sort((a, b) => b.comments - a.comments);
       break;
     case 'views':
-      results.sort((a, b) => a.views - b.views);
+      results.sort((a, b) => b.views - a.views);
       break;
     case 'compositeScore':
     default:
-      results.sort((a, b) => a.compositeScore - b.compositeScore);
+      results.sort((a, b) => b.compositeScore - a.compositeScore);
       break;
   }
   

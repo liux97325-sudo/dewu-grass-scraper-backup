@@ -1,33 +1,32 @@
-/**
- * This is a user authentication API route demo.
- * Handle user registration, login, token management, etc.
- */
-import { Router, type Request, type Response } from 'express'
+import { Router, type Request, type Response } from 'express';
+import {
+  authenticateSiteUser,
+  clearSiteSessionCookie,
+  getSiteUser,
+  requireSiteAuth,
+  setSiteSessionCookie,
+} from '../services/siteAuth.js';
 
-const router = Router()
+const router = Router();
 
-/**
- * User Login
- * POST /api/auth/register
- */
-router.post('/register', async (req: Request, res: Response): Promise<void> => {
-  // TODO: Implement register logic
-})
+router.post('/login', (req: Request, res: Response) => {
+  const username = String(req.body?.username || '').trim();
+  const password = String(req.body?.password || '');
+  const user = authenticateSiteUser(username, password);
+  if (!user) {
+    return res.status(401).json({ success: false, error: '用户名或密码错误' });
+  }
+  setSiteSessionCookie(res, user);
+  res.json({ success: true, data: user });
+});
 
-/**
- * User Login
- * POST /api/auth/login
- */
-router.post('/login', async (req: Request, res: Response): Promise<void> => {
-  // TODO: Implement login logic
-})
+router.post('/logout', (_req: Request, res: Response) => {
+  clearSiteSessionCookie(res);
+  res.json({ success: true });
+});
 
-/**
- * User Logout
- * POST /api/auth/logout
- */
-router.post('/logout', async (req: Request, res: Response): Promise<void> => {
-  // TODO: Implement logout logic
-})
+router.get('/me', requireSiteAuth, (req: Request, res: Response) => {
+  res.json({ success: true, data: getSiteUser(req) });
+});
 
-export default router
+export default router;

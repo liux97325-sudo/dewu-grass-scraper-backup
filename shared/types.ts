@@ -16,7 +16,7 @@ export interface ProductItem {
 export interface SearchRequest {
   keyword?: string;
   image?: string;
-  platforms: ('dewu' | 'xiaohongshu')[];
+  platforms?: ('dewu' | 'xiaohongshu')[];
   limit?: number;
   credentials?: {
     dewu?: { username: string; password: string };
@@ -37,6 +37,20 @@ export interface TaskStatus {
   collected: number;
   results?: ProductItem[];
   error?: string;
+}
+
+export interface SiteUser {
+  username: string;
+  role: 'admin' | 'user';
+}
+
+export interface XiaohongshuSessionStatus {
+  browserActive: boolean;
+  loginRequired: boolean;
+  qrCodeUrl?: string;
+  browserStartedAt?: string;
+  resetAt?: string;
+  lastCheckedAt?: string;
 }
 
 export interface ScrapingTask {
