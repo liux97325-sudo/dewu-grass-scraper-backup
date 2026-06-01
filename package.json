@@ -19,6 +19,7 @@
     "xhs:login": "tsx ./scripts/export-xhs-cookies.ts",
     "test:xhs-proxy": "tsx ./scripts/test-xhs-proxy.ts",
     "site-users:create": "tsx ./scripts/create-site-users.ts",
+    "site-users:upsert": "tsx ./scripts/upsert-site-user.ts",
     "dev": "concurrently \"npm run client:dev\" \"npm run server:dev\"",
     "cli": "tsx ./cli/index.ts"
   },
