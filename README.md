@@ -189,4 +189,4 @@ npm run xhs:login
 
 ## 许可证
 
-MIT License
+[MIT License](./LICENSE)
